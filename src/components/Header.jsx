@@ -1,14 +1,11 @@
-import { Sun, Moon, Plus } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import { useStore } from '../store/useStore';
 
 const TABS = [
   { id: 'wardrobe',    label: 'Wardrobe' },
-  { id: 'camera',      label: 'Camera' },
-  { id: 'outfits',     label: 'Outfits' },
-  { id: 'trial',       label: 'Trial Room' },
-  { id: 'colours',     label: 'Colour Guide' },
+  { id: 'studio',     label: 'Studio' },
   { id: 'accessories', label: 'Accessories' },
-  { id: 'migrate',     label: 'Migrate' },
+  { id: 'migrate',    label: 'Migrate' },
 ];
 
 export default function Header({ page, setPage, onAdd }) {
@@ -19,48 +16,49 @@ export default function Header({ page, setPage, onAdd }) {
       {/* Top bar */}
       <div className="flex items-center gap-3 px-4 sm:px-6 h-14">
         <div className="flex items-center gap-2.5 mr-auto">
-          {/* Logo mark */}
-          <div className="w-7 h-7 rounded-lg bg-accent flex items-center justify-center flex-shrink-0">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <div
+            className="flex-shrink-0 flex items-center justify-center rounded-lg"
+            style={{ width: 28, height: 28, background: 'var(--accent)' }}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
               <path d="M8 1L9.8 5.8L15 6.3L11.2 9.7L12.3 15L8 12.4L3.7 15L4.8 9.7L1 6.3L6.2 5.8L8 1Z" fill="white" />
             </svg>
           </div>
           <span className="font-display font-semibold text-lg text-ink-900 dark:text-ink-100 tracking-tight">
-            Crafty<span className="text-accent">Wardrobe</span>
+            Crafty<span style={{ color: 'var(--accent)' }}>Wardrobe</span>
           </span>
         </div>
 
-        <button
-          className="btn-icon"
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-        >
+        <button className="btn-icon" onClick={toggleTheme} aria-label="Toggle theme">
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
+
         <button
           className="btn-primary gap-1.5 px-4 py-2 text-xs"
           onClick={onAdd}
-          aria-label="Add clothing"
+          aria-label="Add clothing item"
         >
-          <Plus size={14} />
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+          </svg>
           Add item
         </button>
       </div>
 
       {/* Nav tabs */}
-      <nav className="flex overflow-x-auto scrollbar-none px-4 sm:px-6 gap-0" aria-label="Main navigation">
-        {TABS.map((tab) => (
+      <nav className="flex overflow-x-auto px-4 sm:px-6" style={{ scrollbarWidth: 'none' }}>
+        {TABS.map(tab => (
           <button
             key={tab.id}
             onClick={() => setPage(tab.id)}
             className={`
-              relative flex-shrink-0 px-4 py-3 text-xs font-semibold
-              transition-colors duration-200 border-b-2
+              flex-shrink-0 px-4 py-3 text-xs font-semibold border-b-2 transition-colors duration-200
               ${page === tab.id
-                ? 'text-accent border-accent'
-                : 'text-ink-500 dark:text-ink-400 border-transparent hover:text-ink-900 dark:hover:text-ink-200'
+                ? 'border-current'
+                : 'border-transparent text-ink-500 dark:text-ink-400 hover:text-ink-900 dark:hover:text-ink-200'
               }
             `}
+            style={page === tab.id ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
             aria-current={page === tab.id ? 'page' : undefined}
           >
             {tab.label}
