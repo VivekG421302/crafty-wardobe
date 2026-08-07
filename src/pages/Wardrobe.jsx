@@ -5,130 +5,197 @@ import { CATEGORIES, PALETTE, TRACE_SHAPES } from '../lib/colours';
 import { Modal, ColourPicker, ColourDot, EmptyState, SectionHeader, ImageUploadBox } from '../components/UI';
 
 // ── Trace drawing ────────────────────────────────────────────────────────────
+// Draws garment silhouette guides using a normalized 100×100 coordinate space
+// that scales to any canvas size. All coordinates are in [0..100] units.
 function drawTrace(ctx, shape, w, h) {
   ctx.clearRect(0, 0, w, h);
   if (!shape || shape === 'none') return;
 
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || 'hsl(28,72%,46%)';
   ctx.save();
+
+  // Scale transform: all path coords are in [0..100] normalized space
+  ctx.scale(w / 100, h / 100);
+
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 2.5;
-  ctx.setLineDash([8, 6]);
+  // lineWidth in normalized space (~2.5px visual)
+  ctx.lineWidth = 2.5 / Math.min(w / 100, h / 100);
+  ctx.setLineDash([1.8, 1.4]);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.shadowColor = accent;
-  ctx.shadowBlur = 8;
+  ctx.shadowBlur = 6 / Math.min(w / 100, h / 100);
 
-  const cx = w / 2;
+  // Helper: draw a path from an array of [x,y] points, optionally closed
+  const poly = (pts, close = false) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    if (close) ctx.closePath();
+    ctx.stroke();
+  };
+
+  // Helper: bezier curve segments [[x,y,cp1x,cp1y,cp2x,cp2y] or [x,y]]
+  const bez = (start, segments) => {
+    ctx.beginPath();
+    ctx.moveTo(start[0], start[1]);
+    for (const s of segments) {
+      if (s.length === 2) ctx.lineTo(s[0], s[1]);
+      else ctx.bezierCurveTo(s[2], s[3], s[4], s[5], s[0], s[1]);
+    }
+    ctx.stroke();
+  };
 
   if (shape === 'tshirt') {
-    // clean proportional t-shirt
-    const T = h * 0.1, B = h * 0.88;
-    const bodyW = w * 0.42;
-    const neckW = w * 0.12, neckH = h * 0.06;
-    const sleeveW = w * 0.48, sleeveH = h * 0.18, sleeveDepth = h * 0.08;
-
+    // Normalized coords: center=50, top body≈18, bottom≈90
+    // Left side (mirror of right)
+    bez([38, 18], [
+      [15, 28, 36, 19, 20, 24],   // shoulder slope left
+      [10, 36, 12, 30, 10, 33],   // sleeve outer left
+      [14, 42, 10, 39, 12, 41],   // sleeve cuff left
+      [28, 38, 16, 43, 24, 40],   // sleeve inner left
+      [28, 90],                    // body left side
+      [72, 90],                    // bottom
+      [72, 38, 72, 90, 72, 38],    // body right side
+      [86, 42, 74, 40, 82, 42],   // sleeve inner right
+      [90, 36, 88, 41, 90, 39],   // sleeve cuff right
+      [85, 28, 90, 33, 88, 30],   // sleeve outer right
+      [62, 18, 80, 24, 64, 19],   // shoulder slope right
+      [56, 15, 60, 17, 58, 15],   // right collar
+    ]);
+    // neck scoop
     ctx.beginPath();
-    // left collar -> left shoulder -> left sleeve tip -> left sleeve inner -> left body -> bottom -> right body -> right sleeve inner -> right sleeve tip -> right shoulder -> right collar -> neck curve
-    ctx.moveTo(cx - neckW, T);
-    ctx.lineTo(cx - sleeveW, T + sleeveH);
-    ctx.lineTo(cx - sleeveW + w * 0.06, T + sleeveH + sleeveDepth);
-    ctx.lineTo(cx - bodyW, T + sleeveH + sleeveDepth * 0.4);
-    ctx.lineTo(cx - bodyW, B);
-    ctx.lineTo(cx + bodyW, B);
-    ctx.lineTo(cx + bodyW, T + sleeveH + sleeveDepth * 0.4);
-    ctx.lineTo(cx + sleeveW - w * 0.06, T + sleeveH + sleeveDepth);
-    ctx.lineTo(cx + sleeveW, T + sleeveH);
-    ctx.lineTo(cx + neckW, T);
-    // neck curve
-    ctx.bezierCurveTo(cx + neckW * 0.6, T + neckH, cx - neckW * 0.6, T + neckH, cx - neckW, T);
+    ctx.moveTo(56, 15);
+    ctx.bezierCurveTo(56, 22, 44, 22, 44, 15);
+    ctx.stroke();
+    // close left collar
+    ctx.beginPath();
+    ctx.moveTo(44, 15);
+    ctx.lineTo(38, 18);
     ctx.stroke();
 
   } else if (shape === 'hoodie') {
-    const T = h * 0.08, B = h * 0.9;
-    const bodyW = w * 0.43;
-    const neckW = w * 0.1, neckH = h * 0.04;
-    const sleeveW = w * 0.5, sleeveH = h * 0.2, sleeveDepth = h * 0.1;
-    const hoodW = w * 0.16, hoodH = h * 0.2;
-
+    // Body same as tshirt but wider sleeves + ribbed hem
+    bez([40, 20], [
+      [14, 30, 38, 21, 18, 25],
+      [8, 40, 11, 32, 8, 36],
+      [12, 47, 8, 43, 10, 46],
+      [26, 42, 14, 48, 22, 44],
+      [26, 92],
+      [74, 92],
+      [74, 42, 74, 92, 74, 42],
+      [88, 47, 78, 44, 86, 46],
+      [92, 40, 90, 43, 92, 43],
+      [86, 30, 92, 36, 89, 32],
+      [60, 20, 82, 25, 62, 21],
+      [55, 17],
+    ]);
+    // neck
     ctx.beginPath();
-    ctx.moveTo(cx - neckW, T);
-    ctx.lineTo(cx - sleeveW, T + sleeveH);
-    ctx.lineTo(cx - sleeveW + w * 0.05, T + sleeveH + sleeveDepth);
-    ctx.lineTo(cx - bodyW, T + sleeveH + sleeveDepth * 0.3);
-    ctx.lineTo(cx - bodyW, B);
-    ctx.lineTo(cx + bodyW, B);
-    ctx.lineTo(cx + bodyW, T + sleeveH + sleeveDepth * 0.3);
-    ctx.lineTo(cx + sleeveW - w * 0.05, T + sleeveH + sleeveDepth);
-    ctx.lineTo(cx + sleeveW, T + sleeveH);
-    ctx.lineTo(cx + neckW, T);
-    ctx.bezierCurveTo(cx + neckW * 0.5, T + neckH, cx - neckW * 0.5, T + neckH, cx - neckW, T);
+    ctx.moveTo(55, 17);
+    ctx.bezierCurveTo(55, 24, 45, 24, 45, 17);
     ctx.stroke();
-
-    // hood
+    ctx.beginPath(); ctx.moveTo(45, 17); ctx.lineTo(40, 20); ctx.stroke();
+    // hood outline
     ctx.beginPath();
-    ctx.moveTo(cx - neckW, T + neckH);
-    ctx.bezierCurveTo(cx - hoodW * 1.4, T + neckH, cx - hoodW * 1.5, T - hoodH, cx, T - hoodH * 0.5);
-    ctx.bezierCurveTo(cx + hoodW * 1.5, T - hoodH, cx + hoodW * 1.4, T + neckH, cx + neckW, T + neckH);
+    ctx.moveTo(45, 22);
+    ctx.bezierCurveTo(28, 22, 22, 2, 50, 4);
+    ctx.bezierCurveTo(78, 2, 72, 22, 55, 22);
+    ctx.stroke();
+    // kangaroo pocket
+    ctx.beginPath();
+    ctx.roundRect(37, 68, 26, 14, 3);
     ctx.stroke();
 
   } else if (shape === 'pants') {
-    const T = h * 0.05, waistH = h * 0.08, B = h * 0.95;
-    const waistW = w * 0.38, hipW = w * 0.4, legW = w * 0.17;
-    const legSplit = T + waistH + (B - T - waistH) * 0.42;
-
-    ctx.beginPath();
-    ctx.moveTo(cx - waistW, T);
-    ctx.lineTo(cx - hipW, T + waistH);
-    ctx.lineTo(cx - legW, legSplit);
-    ctx.lineTo(cx - legW, B);
-    ctx.lineTo(cx + legW, B);
-    ctx.lineTo(cx + legW, legSplit);
-    ctx.lineTo(cx + hipW, T + waistH);
-    ctx.lineTo(cx + waistW, T);
-    ctx.lineTo(cx - waistW, T);
-    ctx.stroke();
+    // Waistband top, hips, legs split at ~52
+    poly([
+      [24, 8], [76, 8],   // waistband top
+      [78, 16],           // right hip
+      [68, 52],           // right inner thigh
+      [68, 94],           // right ankle
+      [56, 94],           // right ankle inner
+      [56, 52],           // crotch right
+    ], false);
+    poly([
+      [44, 52],           // crotch left
+      [44, 94],           // left ankle inner
+      [32, 94],           // left ankle outer
+      [32, 52],           // left inner thigh
+      [22, 16],           // left hip
+      [24, 8],            // waistband
+    ], false);
     // crotch curve
     ctx.beginPath();
-    ctx.moveTo(cx - legW, legSplit);
-    ctx.bezierCurveTo(cx - legW * 0.3, legSplit - h * 0.04, cx + legW * 0.3, legSplit - h * 0.04, cx + legW, legSplit);
+    ctx.moveTo(44, 52);
+    ctx.bezierCurveTo(46, 48, 54, 48, 56, 52);
     ctx.stroke();
+    // waistband bottom line
+    ctx.beginPath();
+    ctx.moveTo(24, 8); ctx.lineTo(76, 8);
+    ctx.stroke();
+    // belt loops hint
+    for (const x of [30, 42, 58, 70]) {
+      ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, 14); ctx.stroke();
+    }
 
   } else if (shape === 'dress') {
-    const T = h * 0.04, B = h * 0.96;
-    const neckW = w * 0.1, shoulderW = w * 0.36;
-    const waistW = w * 0.28, hemW = w * 0.46;
-    const waistY = T + (B - T) * 0.38;
-
+    // Fitted bodice, waist, flared skirt
+    bez([42, 10], [
+      [22, 17, 40, 11, 26, 13],  // left shoulder
+      [18, 70, 16, 25, 14, 55],  // left side A-line flare
+      [30, 96],                   // left hem
+      [70, 96],                   // bottom hem
+      [82, 70, 86, 55, 84, 25],  // right side
+      [78, 17, 74, 13, 60, 11],  // right shoulder
+      [58, 10],                   // right collar
+    ]);
+    // neck
     ctx.beginPath();
-    ctx.moveTo(cx - neckW, T);
-    ctx.lineTo(cx - shoulderW, T + h * 0.06);
-    ctx.lineTo(cx - waistW, waistY);
-    ctx.lineTo(cx - hemW, B);
-    ctx.lineTo(cx + hemW, B);
-    ctx.lineTo(cx + waistW, waistY);
-    ctx.lineTo(cx + shoulderW, T + h * 0.06);
-    ctx.lineTo(cx + neckW, T);
-    ctx.bezierCurveTo(cx + neckW * 0.5, T + h * 0.05, cx - neckW * 0.5, T + h * 0.05, cx - neckW, T);
+    ctx.moveTo(58, 10);
+    ctx.bezierCurveTo(58, 17, 42, 17, 42, 10);
+    ctx.stroke();
+    // waist seam hint
+    ctx.beginPath();
+    ctx.moveTo(22, 40);
+    ctx.bezierCurveTo(36, 44, 64, 44, 78, 40);
     ctx.stroke();
 
   } else if (shape === 'accessory') {
-    // bag silhouette
-    const bagW = w * 0.5, bagH = h * 0.44;
-    const bagX = cx - bagW / 2, bagY = h * 0.32;
-    const handleW = w * 0.2, handleH = h * 0.2;
-
+    // Handbag: structured tote shape
+    const bx = 22, by = 28, bw = 56, bh = 52, r = 6;
+    // bag body
     ctx.beginPath();
-    ctx.roundRect(bagX, bagY, bagW, bagH, 12);
+    ctx.moveTo(bx + r, by);
+    ctx.lineTo(bx + bw - r, by);
+    ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + r);
+    ctx.lineTo(bx + bw, by + bh - r);
+    ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - r, by + bh);
+    ctx.lineTo(bx + r, by + bh);
+    ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - r);
+    ctx.lineTo(bx, by + r);
+    ctx.quadraticCurveTo(bx, by, bx + r, by);
     ctx.stroke();
-    // handle
+    // left handle
     ctx.beginPath();
-    ctx.moveTo(cx - handleW, bagY);
-    ctx.bezierCurveTo(cx - handleW, bagY - handleH, cx + handleW, bagY - handleH, cx + handleW, bagY);
+    ctx.moveTo(32, by);
+    ctx.bezierCurveTo(32, 12, 44, 10, 44, 18);
+    ctx.bezierCurveTo(44, 24, 38, 26, 38, by);
+    ctx.stroke();
+    // right handle
+    ctx.beginPath();
+    ctx.moveTo(62, by);
+    ctx.bezierCurveTo(62, 12, 68, 10, 68, 18);
+    ctx.bezierCurveTo(68, 24, 56, 26, 56, by);
     ctx.stroke();
     // clasp
     ctx.beginPath();
-    ctx.arc(cx, bagY + bagH * 0.08, w * 0.04, 0, Math.PI * 2);
+    ctx.ellipse(50, by + 4, 4, 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // front pocket line
+    ctx.beginPath();
+    ctx.moveTo(30, by + bh * 0.55);
+    ctx.lineTo(70, by + bh * 0.55);
     ctx.stroke();
   }
 
@@ -152,9 +219,16 @@ function CameraModal({ open, onClose, onPhotoDone }) {
     const canvas = canvasRef.current;
     const video = videoRef.current;
     if (!canvas || !video) return;
-    canvas.width = video.offsetWidth;
-    canvas.height = video.offsetHeight;
-    drawTrace(canvas.getContext('2d'), trace, canvas.width, canvas.height);
+    // Use getBoundingClientRect for accurate CSS-rendered size
+    const rect = video.getBoundingClientRect();
+    const cw = Math.round(rect.width) || video.offsetWidth || 320;
+    const ch = Math.round(rect.height) || video.offsetHeight || 240;
+    // Only resize if changed (avoids clearing every frame unnecessarily)
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    drawTrace(canvas.getContext('2d'), trace, cw, ch);
     animRef.current = requestAnimationFrame(loop);
   }, [trace]);
 
@@ -243,14 +317,14 @@ function CameraModal({ open, onClose, onPhotoDone }) {
           </div>
         )}
 
-        {/* Viewport */}
-        <div className="relative rounded-2xl overflow-hidden bg-ink-950" style={{ minHeight: 280 }}>
+        {/* Viewport — 4:3 ratio container so canvas always matches video */}
+        <div className="relative rounded-2xl overflow-hidden bg-ink-950" style={{ aspectRatio: '4/3', maxHeight: '58vh' }}>
           {snapped ? (
-            <img src={snapped} alt="Captured" className="w-full object-contain max-h-[55vh]" />
+            <img src={snapped} alt="Captured" className="absolute inset-0 w-full h-full object-contain" />
           ) : (
             <>
-              <video ref={videoRef} className="w-full block" autoPlay playsInline muted
-                style={{ display: active ? 'block' : 'none', maxHeight: '55vh', objectFit: 'cover' }} />
+              <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" autoPlay playsInline muted
+                style={{ display: active ? 'block' : 'none' }} />
               <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none"
                 style={{ display: active ? 'block' : 'none' }} />
               {!active && (
